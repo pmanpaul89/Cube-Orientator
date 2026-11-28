@@ -78,7 +78,7 @@ ol{margin:0;padding-left:20px;color:var(--mut);display:flex;flex-direction:colum
     <h2 id="h-opt">3 · Options</h2>
     <div class="grid">
       <label for="mode">Layout
-        <select id="mode"><option value="same">Same on all faces</option><option value="wrap">Wrap around</option></select></label>
+        <select id="mode"><option value="same">Same on all faces</option><option value="wrap">Wrap around</option><option value="mirror">Wrap around, mirrored (no seam)</option></select></label>
       <label for="fit">Fit
         <select id="fit"><option value="cover">Fill (crop edges)</option><option value="contain">Whole picture</option></select></label>
       <label for="top" id="topL">Top face
@@ -158,7 +158,14 @@ function buildTiles(src, o){
     SLOTS.forEach(s => r[s] = t);
     return r;
   }
-  const strip = fit(src, TILE*4, TILE, o.fit);
+  let strip;
+  if (o.mode === "mirror"){
+    // picture over two faces, its mirror image over the other two: the ends meet with no seam
+    const half = fit(src, TILE*2, TILE, o.fit);
+    strip = mk(TILE*4, TILE); const sx = strip.getContext("2d");
+    sx.drawImage(half, 0, 0);
+    sx.save(); sx.translate(TILE*4, 0); sx.scale(-1, 1); sx.drawImage(half, 0, 0); sx.restore();
+  } else strip = fit(src, TILE*4, TILE, o.fit);
   const i0 = SIDE.indexOf("face" + o.start);
   SIDE.slice(i0).concat(SIDE.slice(0, i0)).forEach((f,i) => {
     const t = mk(TILE,TILE);
@@ -238,7 +245,7 @@ function setCrop(list){
 function refreshPreview(){
   const o = opts();
   $("barsL").hidden = !(media && media.crop);
-  $("topL").hidden = $("startL").hidden = o.mode !== "wrap";
+  $("topL").hidden = $("startL").hidden = o.mode === "same";
   if (!media) { drawNet(buildTiles(emptySrc(), o)); return; }
   drawNet(buildTiles(cropped(media.preview), o));
 }
