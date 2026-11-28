@@ -82,7 +82,7 @@ ol{margin:0;padding-left:20px;color:var(--mut);display:flex;flex-direction:colum
       <label for="fit">Fit
         <select id="fit"><option value="cover">Fill (crop edges)</option><option value="contain">Whole picture</option></select></label>
       <label for="top" id="topL">Top face
-        <select id="top"><option value="blur">Blurred</option><option value="same">Same picture</option><option value="black">Black</option></select></label>
+        <select id="top"><option value="blur">Blurred</option><option value="same">Same picture</option><option value="fold">Fold from sides (flows on from them)</option><option value="black">Black</option></select></label>
       <label for="start" id="startL">Left edge starts on face
         <select id="start"><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
       <label for="bars" id="barsL" hidden>Black bars in video
@@ -151,11 +151,32 @@ function blurred(src){
   ox.imageSmoothingEnabled = true; ox.imageSmoothingQuality = "high"; ox.drawImage(s, 0,0,TILE,TILE);
   return o;
 }
+/* top face that carries on from the four sides: each quarter of the top (cut by its diagonals)
+   shows the top strip of the side face beside it, reflected over the edge, so the picture runs
+   straight on over every edge. In the unfolded net the top sits above face 3 (its far edge is face 5). */
+function foldTop(r){
+  const T = TILE, g = f => r[f].getContext("2d").getImageData(0,0,T,T).data;
+  const d2 = g("face2"), d3 = g("face3"), d4 = g("face4"), d5 = g("face5");
+  const c = mk(T,T), x = c.getContext("2d"), out = x.createImageData(T,T), o = out.data;
+  for (let y = 0; y < T; y++) for (let px = 0; px < T; px++){
+    const dl = px, dr = T-1-px, dt = y, db = T-1-y, m = Math.min(dl, dr, dt, db);
+    let src, sx, sy;
+    if (m === db){ src = d3; sx = px;       sy = db; }
+    else if (m === dl){ src = d2; sx = y;       sy = dl; }
+    else if (m === dr){ src = d4; sx = T-1-y;   sy = dr; }
+    else { src = d5; sx = T-1-px;  sy = dt; }
+    const i = (y*T + px)*4, j = (sy*T + sx)*4;
+    o[i] = src[j]; o[i+1] = src[j+1]; o[i+2] = src[j+2]; o[i+3] = 255;
+  }
+  x.putImageData(out, 0, 0);
+  return c;
+}
 function buildTiles(src, o){
   const r = {};
   if (o.mode === "same"){
     const t = fit(src, TILE, TILE, o.fit);
     SLOTS.forEach(s => r[s] = t);
+    if (o.top === "fold") r.top = foldTop(r);
     return r;
   }
   let strip;
@@ -172,7 +193,8 @@ function buildTiles(src, o){
     t.getContext("2d").drawImage(strip, i*TILE,0,TILE,TILE, 0,0,TILE,TILE);
     r[f] = t;
   });
-  r.top = o.top === "same" ? fit(src, TILE, TILE, o.fit)
+  r.top = o.top === "fold" ? foldTop(r)
+        : o.top === "same" ? fit(src, TILE, TILE, o.fit)
         : o.top === "black" ? mk(TILE,TILE) : blurred(src);
   if (o.top === "black"){ const x = r.top.getContext("2d"); x.fillStyle="#000"; x.fillRect(0,0,TILE,TILE); }
   return r;
@@ -245,7 +267,7 @@ function setCrop(list){
 function refreshPreview(){
   const o = opts();
   $("barsL").hidden = !(media && media.crop);
-  $("topL").hidden = $("startL").hidden = o.mode === "same";
+  $("startL").hidden = o.mode === "same"; $("topL").hidden = false;
   if (!media) { drawNet(buildTiles(emptySrc(), o)); return; }
   drawNet(buildTiles(cropped(media.preview), o));
 }
